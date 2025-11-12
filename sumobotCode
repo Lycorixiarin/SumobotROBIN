@@ -1,0 +1,158 @@
+#define CUSTOM_SETTINGS
+#define INCLUDE_GAMEPAD_MODULE
+#include <DabbleESP32.h>
+
+//Pin Motor
+// Motor kiri
+int ENA = 4;        // Pin enable motor kiri (PWM)
+int IN1 = 16;        // Input 1 motor kiri
+int IN2 = 17;        // Input 2 motor kiri
+// Motor kanan
+int ENB = 5;        // Pin enable motor kanan (PWM)
+int IN3 = 18;        // Input 1 motor kanan
+int IN4 = 19;        // Input 2 motor kanan
+
+//Konfigurasi PWM
+int chENA = 0;       // Channel PWM untuk motor kiri
+int chENB = 1;       // Channel PWM untuk motor kanan
+int freq = 1000;     // Frekuensi PWM = 1 kHz
+int resolution = 8;  // Resolusi PWM = 8-bit (0–255)
+float deadZone = 0.5;
+
+void setup() {
+  Serial.begin(115200);
+  Dabble.begin("Joystick"); 
+
+  // Inisialisasi pin motor
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  // Setup PWM untuk kedua motor
+  ledcSetup(chENA, freq, resolution);
+  ledcSetup(chENB, freq, resolution);
+
+  // Hubungkan pin ENA & ENB ke channel PWM
+  ledcAttachPin(ENA, chENA);
+  ledcAttachPin(ENB, chENB);
+
+  Serial.println("Connecting with Dabble Gamepad...");
+}
+
+void loop() {
+  Dabble.processInput(); 
+
+  // === Baca data joystick ===
+  float xAxis = GamePad.getXaxisData();   // -7 (kiri) sampai +7 (kanan)
+  float yAxis = GamePad.getYaxisData();   // -7 (bawah) sampai +7 (atas)
+  float angle = GamePad.getAngle();       // arah joystick (0–360 derajat)
+  float radius = GamePad.getRadius();     // jarak dari tengah joystick (0–7)
+
+  // Cetak semua data joystick ke Serial Monitor
+  Serial.print("X: "); Serial.print(xAxis);
+  Serial.print("\tY: "); Serial.print(yAxis);
+  Serial.print("\tAngle: "); Serial.print(angle);
+  Serial.print("\tRadius: "); Serial.println(radius);
+
+  // Konversi radius (0–7) menjadi kecepatan PWM (0–255)
+  int speed = map(radius, 0, 7, 0, 255);
+
+  //Kontrol dengan joystick
+  if (radius > deadZone) {
+    // MAJU
+    if (angle > 45 && angle < 135) {
+      maju(speed);
+      Serial.println("Joystick: MAJU");
+    }
+    // MUNDUR
+    else if (angle > 225 && angle < 315) {
+      mundur(speed);
+      Serial.println("Joystick: MUNDUR");
+    }
+    // KANAN
+    else if ((angle >= 0 && angle <= 45) || (angle >= 315 && angle <= 360)) {
+      belokKanan(speed);
+      Serial.println("Joystick: KANAN");
+    }
+    // KIRI
+    else if (angle >= 135 && angle <= 225) {
+      belokKiri(speed);
+      Serial.println("Joystick: KIRI");
+    }
+  }
+
+  else {
+    if (GamePad.isUpPressed()) {
+      maju(200);
+      Serial.println("Tombol: MAJU");
+    }
+    else if (GamePad.isDownPressed()) {
+      mundur(200);
+      Serial.println("Tombol: MUNDUR");
+    }
+    else if (GamePad.isLeftPressed()) {
+      belokKiri(180);
+      Serial.println("Tombol: KIRI");
+    }
+    else if (GamePad.isRightPressed()) {
+      belokKanan(180);
+      Serial.println("Tombol: KANAN");
+    }
+    else if (GamePad.isSquarePressed()) {
+      berhenti();
+      Serial.println("Tombol: STOP (Square)");
+    }
+    else {
+      berhenti(); 
+    }
+  }
+  delay(50);
+}
+
+void maju(int speed) {
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+  ledcWrite(chENA, speed);
+  ledcWrite(chENB, speed);
+}
+
+void mundur(int speed) {
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  ledcWrite(chENA, speed);
+  ledcWrite(chENB, speed);
+}
+
+void belokKiri(int speed) {
+  // Belok kiri halus: motor kanan cepat, kiri lambat
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  ledcWrite(chENA, speed / 2);  // kiri pelan
+  ledcWrite(chENB, speed);      // kanan cepat
+}
+
+void belokKanan(int speed) {
+  // Belok kanan halus: motor kiri cepat, kanan lambat
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+  ledcWrite(chENA, speed);      // kiri cepat
+  ledcWrite(chENB, speed / 2);  // kanan pelan
+}
+
+void berhenti() {
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+  ledcWrite(chENA, 0);
+  ledcWrite(chENB, 0);
+}
